@@ -18,7 +18,12 @@
  **/
 package de.beimax.spacealert.render;
 
+import java.io.File;
+import java.io.IOException;
+
 import de.beimax.spacealert.mission.Mission;
+import de.beimax.spacealert.mp3.AlarmMode;
+import de.beimax.spacealert.mp3.MP3MissionExporter;
 import de.beimax.spacealert.util.Options;
 
 /**
@@ -44,18 +49,43 @@ public class Mp3Renderer implements Renderer {
 	 * @see de.beimax.spacealert.render.Renderer#print(de.beimax.spacealert.mission.Mission)
 	 */
 	public boolean output(Mission mission) {
-		/*// get options
 		Options options = Options.getOptions();
-		
+
 		// check file name/size
 		if (options.outPutfilePrefix == null || options.outPutfilePrefix.isEmpty()) {
-			System.out.println("Error writing MP3 file: file prefix is empty.");
+			System.out.println("Invalid output file prefix: file prefix is empty.");
+			return true;
 		}
-		
-		// TODO not yet supported
-		return false;*/
-		
-		System.out.println("Sorry, MP3 export to files is not supported.");
+
+		// parse alarm mode early so invalid CLI input fails fast
+		AlarmMode alarmMode;
+		try {
+			alarmMode = AlarmMode.parse(options.backgroundAlarm);
+		} catch (IllegalArgumentException e) {
+			System.out.println("Invalid alarm mode: " + e.getMessage());
+			return true;
+		}
+
+		// check for clips directory
+		if (!options.checkForClipDirectory()) {
+			System.out.println("In order to export MP3 files, you need to download a set of MP3 files and save them in a directory named clips (or specified by --clips-folder option) in the same directory as the jar.");
+			return true;
+		}
+
+		File outFile = new File(options.outPutfilePrefix + ".mp3");
+		if (!options.silent) {
+			System.out.println("Writing mission MP3 to " + outFile.getPath() + "...");
+		}
+
+		MP3MissionExporter exporter = new MP3MissionExporter(alarmMode);
+		try {
+			exporter.export(mission, outFile);
+			if (!options.silent) {
+				System.out.println("Finished writing " + outFile.getPath() + ".");
+			}
+		} catch (IOException e) {
+			System.out.println("Error writing MP3 file: " + e.getMessage());
+		}
 		return true;
 	}
 
