@@ -455,11 +455,15 @@ public class MP3MissionExporter {
 		 */
 		private static final int SILENCE_THRESHOLD = 500;
 
+		/** Crossfade duration applied at the loop seam to eliminate clicks and beats. */
+		private static final int LOOP_CROSSFADE_MS = 50;
+
 		/**
-		 * Writes {@code targetFrames} frames of {@code clipPcm}, repeating from the start
-		 * if the clip is shorter than {@code targetFrames} or truncating if it is longer.
-		 * Leading and trailing near-silence frames (from MP3 priming/padding) are trimmed
-		 * first so looped clips like {@code white_noise.mp3} play continuously without gaps.
+		 * Writes {@code targetFrames} frames of {@code clipPcm}, repeating seamlessly until
+		 * {@code targetFrames} frames have been emitted (truncating if longer). Leading and
+		 * trailing near-silence frames (from MP3 priming/padding) are trimmed first, then
+		 * an equal-power crossfade blends the clip's end into its start so looped static
+		 * like {@code white_noise.mp3} has neither a silent gap nor an audible click/beat.
 		 */
 		void writeClipLooped(byte[] clipPcm, int targetFrames) throws IOException {
 			if (clipPcm.length == 0) {
@@ -467,14 +471,69 @@ public class MP3MissionExporter {
 				return;
 			}
 			FrameRange active = findActiveByteRange(clipPcm);
-			int activeLength = active.end - active.start;
+			byte[] loopPcm = buildSeamlessLoop(clipPcm, active);
 
 			int remainingBytes = framesToBytes(targetFrames);
 			while (remainingBytes > 0) {
-				int chunkBytes = Math.min(remainingBytes, activeLength);
-				writePcm(clipPcm, active.start, chunkBytes);
+				int chunkBytes = Math.min(remainingBytes, loopPcm.length);
+				writePcm(loopPcm, 0, chunkBytes);
 				remainingBytes -= chunkBytes;
 			}
+		}
+
+		/**
+		 * Builds a single loopable PCM buffer by overlapping the last {@code fadeFrames} of
+		 * {@code active} with its first {@code fadeFrames}. Uses equal-power ({@code cos}/{@code sin})
+		 * weights instead of a linear fade because uncorrelated noise loses 3 dB at the midpoint
+		 * of a linear crossfade, which would sound like a rhythmic volume dip on every repeat.
+		 */
+		private static byte[] buildSeamlessLoop(byte[] pcm, FrameRange active) {
+			int activeFrames = bytesToFrames(active.end - active.start);
+			int maxFadeFrames = activeFrames / 4;
+			int fadeFrames = Math.min((SAMPLE_RATE * LOOP_CROSSFADE_MS) / 1000, maxFadeFrames);
+			if (fadeFrames <= 0) {
+				byte[] copy = new byte[active.end - active.start];
+				System.arraycopy(pcm, active.start, copy, 0, copy.length);
+				return copy;
+			}
+
+			int loopFrames = activeFrames - fadeFrames;
+			byte[] loop = new byte[framesToBytes(loopFrames)];
+
+			// Crossfade region at the start of the loop buffer:
+			// blends tail [active.end - fadeBytes .. active.end) out as head [active.start .. +fadeBytes) fades in.
+			int tailStartByte = active.end - framesToBytes(fadeFrames);
+			for (int i = 0; i < fadeFrames; i++) {
+				double angle = (Math.PI / 2.0) * i / fadeFrames;
+				double tailWeight = Math.cos(angle);
+				double headWeight = Math.sin(angle);
+
+				int headOffset = active.start + framesToBytes(i);
+				int tailOffset = tailStartByte + framesToBytes(i);
+				int dstOffset = framesToBytes(i);
+
+				short left = blendSample(
+						readLittleEndianShort(pcm, tailOffset), tailWeight,
+						readLittleEndianShort(pcm, headOffset), headWeight);
+				short right = blendSample(
+						readLittleEndianShort(pcm, tailOffset + BYTES_PER_SAMPLE), tailWeight,
+						readLittleEndianShort(pcm, headOffset + BYTES_PER_SAMPLE), headWeight);
+				writeStereoFrame(loop, dstOffset, left, right);
+			}
+
+			// Copy the untouched middle portion right after the crossfade region.
+			int middleSrcByte = active.start + framesToBytes(fadeFrames);
+			int middleDstByte = framesToBytes(fadeFrames);
+			int middleLength = framesToBytes(loopFrames - fadeFrames);
+			System.arraycopy(pcm, middleSrcByte, loop, middleDstByte, middleLength);
+			return loop;
+		}
+
+		private static short blendSample(short a, double weightA, short b, double weightB) {
+			long mixed = Math.round(a * weightA + b * weightB);
+			if (mixed > Short.MAX_VALUE) return Short.MAX_VALUE;
+			if (mixed < Short.MIN_VALUE) return Short.MIN_VALUE;
+			return (short) mixed;
 		}
 
 		/**
