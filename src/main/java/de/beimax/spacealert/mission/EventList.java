@@ -106,8 +106,13 @@ public class EventList {
 			if (time + length > lowest) return false; // too long
 			else return true; // ok
 		}
-		int highest = events.lastKey();
-		if (highest < time + length) return true;
+		Entry<Integer, Event> lastEntry = events.lastEntry();
+		int highestStart = lastEntry.getKey();
+		if (time > highestStart) {
+			// We're starting after the final event - that's okay iff it ends before we start
+			int highestLength = lastEntry.getValue().getLengthInSeconds();
+			return highestStart + highestLength < time;
+		}
 
 		// ok, we are in between somewhere - check event before
 		Entry<Integer, Event> before = events.floorEntry(time);
