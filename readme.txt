@@ -262,7 +262,6 @@ Planed additions and wishlist:
 
 - configuration via command line options
 - import of XML, Flash File Code and text
-- MP3 file export (generating an MP3 file of the whole mission)
 - graphical GUI
 
 
