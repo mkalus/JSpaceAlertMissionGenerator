@@ -1015,7 +1015,7 @@ public class MissionImpl implements Mission {
 					// next element occurs
 					int divisor = 2;
 					if (++tries > 10) divisor = 3;
-					else if (tries > 20) divisor = 4;
+					if (tries > 20) divisor = 4;
 					if (lastTime <= currentTime) return false;
 					nextTime = generator.nextInt((lastTime - currentTime) / divisor) + 5;
 					if (tries > 30) return false;
