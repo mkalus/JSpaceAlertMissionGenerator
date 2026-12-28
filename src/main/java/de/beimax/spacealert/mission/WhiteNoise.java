@@ -40,7 +40,9 @@ public class WhiteNoise implements Event {
 	 * white noise time is the the time it takes...
 	 */
 	public int getLengthInSeconds() {
-		return length + 2; // +2 to avoid collisions with other anouncements/ leave a little space between
+		// It takes about 3 seconds to announce "Communications down...Communications restored."
+		// Reserve one extra second so we don't have an event occur right afterward.
+		return length + 4;
 	}
 
 	/**
