@@ -25,6 +25,12 @@
 			<artifactId>jcommander</artifactId>
 			<version>1.82</version>
 		</dependency>
+		<!-- Pure-Java LAME MP3 encoder (LGPL v2.1+): https://git.iem.at/sciss/jump3r -->
+		<dependency>
+			<groupId>de.sciss</groupId>
+			<artifactId>jump3r</artifactId>
+			<version>1.0.5</version>
+		</dependency>
 	</dependencies>
 	<properties>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
