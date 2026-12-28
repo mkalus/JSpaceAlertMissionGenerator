@@ -109,7 +109,7 @@ public class EventList {
 		Entry<Integer, Event> lastEntry = events.lastEntry();
 		int highestStart = lastEntry.getKey();
 		if (time > highestStart) {
-			// We're starting after the final event - that's okay iff it ends before we start
+			// We're starting after the final event - that's okay if it ends before we start
 			int highestLength = lastEntry.getValue().getLengthInSeconds();
 			return highestStart + highestLength < time;
 		}
